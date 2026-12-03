@@ -23,6 +23,7 @@ import WarehouseIcon from "@mui/icons-material/Warehouse";
 import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import FactCheckIcon from "@mui/icons-material/FactCheck";
 import SettingsIcon from "@mui/icons-material/Settings";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import HistoryIcon from "@mui/icons-material/History";
@@ -41,6 +42,7 @@ const navegacion: {
 }[] = [
   { to: "/", label: "Panel", icon: <DashboardIcon /> },
   { to: "/bienes", label: "Bienes registrables", icon: <Inventory2Icon /> },
+  { to: "/entregas-bienes", label: "Entregas de bienes", icon: <FactCheckIcon /> },
   { to: "/consumibles", label: "Consumibles", icon: <WarehouseIcon /> },
   { to: "/entregas", label: "Entregas de consumibles", icon: <ReceiptLongIcon /> },
   { to: "/compras", label: "Compras e ingresos", icon: <ShoppingCartIcon /> },
@@ -75,7 +77,9 @@ export function AppLayout() {
   const fondoBarra = alpha(theme.palette.background.paper, 0.92);
 
   const activo = (to: string) =>
-    to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
+    to === "/"
+      ? location.pathname === "/"
+      : location.pathname === to || location.pathname.startsWith(`${to}/`);
 
   const cerrarSesion = () => {
     logout();

@@ -11,6 +11,9 @@ import { ConsumibleDetailPage } from "./pages/ConsumibleDetailPage";
 import { EntregasPage } from "./pages/EntregasPage";
 import { EntregaFormPage } from "./pages/EntregaFormPage";
 import { EntregaDetailPage } from "./pages/EntregaDetailPage";
+import { EntregasBienesPage } from "./pages/EntregasBienesPage";
+import { EntregaBienFormPage } from "./pages/EntregaBienFormPage";
+import { EntregaBienDetailPage } from "./pages/EntregaBienDetailPage";
 import { ComprasPage } from "./pages/ComprasPage";
 import { CompraFormPage } from "./pages/CompraFormPage";
 import { CompraDetailPage } from "./pages/CompraDetailPage";
@@ -36,6 +39,9 @@ export function App() {
         <Route path="/bienes/nuevo" element={<BienFormPage />} />
         <Route path="/bienes/:id" element={<BienDetailPage />} />
         <Route path="/bienes/:id/editar" element={<BienFormPage />} />
+        <Route path="/entregas-bienes" element={<EntregasBienesPage />} />
+        <Route path="/entregas-bienes/nueva" element={<EntregaBienFormPage />} />
+        <Route path="/entregas-bienes/:id" element={<EntregaBienDetailPage />} />
         <Route path="/consumibles" element={<ConsumiblesPage />} />
         <Route path="/consumibles/:id" element={<ConsumibleDetailPage />} />
         <Route path="/entregas" element={<EntregasPage />} />

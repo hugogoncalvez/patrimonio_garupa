@@ -21,6 +21,7 @@ import {
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
+import FactCheckIcon from "@mui/icons-material/FactCheck";
 import SearchIcon from "@mui/icons-material/Search";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
@@ -99,13 +100,22 @@ export function BienesPage() {
             Inventario permanente de bienes muebles e inmuebles.
           </Typography>
         </Box>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => navigate("/bienes/nuevo")}
-        >
-          Nuevo bien
-        </Button>
+        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+          <Button
+            variant="outlined"
+            startIcon={<FactCheckIcon />}
+            onClick={() => navigate("/entregas-bienes")}
+          >
+            Entregas
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => navigate("/bienes/nuevo")}
+          >
+            Nuevo bien
+          </Button>
+        </Stack>
       </Box>
 
       <Card sx={{ p: 2 }}>

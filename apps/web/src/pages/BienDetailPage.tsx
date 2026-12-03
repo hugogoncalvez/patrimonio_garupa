@@ -27,6 +27,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import RestoreIcon from "@mui/icons-material/Restore";
+import FactCheckIcon from "@mui/icons-material/FactCheck";
 import { EtiquetaQr } from "../components/EtiquetaQr";
 import { DocumentosBien } from "../components/DocumentosBien";
 import { api } from "../lib/api";
@@ -180,6 +181,15 @@ export function BienDetailPage() {
           <Typography color="text.secondary">{bien.descripcion}</Typography>
         </Box>
         <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+          {bien.activo ? (
+            <Button
+              variant="outlined"
+              startIcon={<FactCheckIcon />}
+              onClick={() => navigate(`/entregas-bienes/nueva?bienId=${bien.id}`)}
+            >
+              Entregar
+            </Button>
+          ) : null}
           <Button
             variant="outlined"
             startIcon={<EditIcon />}

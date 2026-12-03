@@ -162,6 +162,7 @@ export interface MovimientoCustodia {
   tipo: string;
   fecha: string;
   observaciones?: string | null;
+  entregaBienId?: number | null;
   personaOrigen?: { id: number; nombre: string; apellido: string } | null;
   personaDestino?: { id: number; nombre: string; apellido: string } | null;
   usuario?: { id: number; nombre: string; apellido: string } | null;
@@ -173,6 +174,7 @@ export interface MovimientoUbicacion {
   fecha: string;
   motivo?: string | null;
   observaciones?: string | null;
+  entregaBienId?: number | null;
   areaOrigen?: { id: number; nombre: string } | null;
   areaDestino?: { id: number; nombre: string } | null;
   usuario?: { id: number; nombre: string; apellido: string } | null;
@@ -257,6 +259,60 @@ export interface EntregaConsumible {
   anuladaPor?: { id: number; nombre: string; apellido: string } | null;
   movimientos: MovimientoStock[];
   _count?: { movimientos: number };
+}
+
+export interface EntregaBienDetalle {
+  id: number;
+  entregaBienId: number;
+  bienId: number;
+  codigoInventarioSnapshot: string;
+  descripcionSnapshot: string;
+  areaAnteriorId?: number | null;
+  areaAnteriorNombre?: string | null;
+  subresponsableAnteriorId?: number | null;
+  subresponsableAnteriorNombre?: string | null;
+  subresponsableAnteriorDni?: string | null;
+  orden: number;
+  bien?: {
+    id: number;
+    codigoInventario: string;
+    descripcion: string;
+    activo: boolean;
+    areaId?: number | null;
+    subresponsableId?: number | null;
+  } | null;
+}
+
+export interface EntregaBien {
+  id: number;
+  numero: string;
+  fecha: string;
+  areaDestinoId: number;
+  areaNombreSnapshot: string;
+  personaDestinoId?: number | null;
+  personaNombreSnapshot?: string | null;
+  personaDniSnapshot?: string | null;
+  firmanteNombre: string;
+  firmanteDni: string;
+  usuarioId?: number | null;
+  usuarioNombreSnapshot?: string | null;
+  observaciones?: string | null;
+  estado: EstadoEntrega;
+  anuladaPorId?: number | null;
+  fechaAnulacion?: string | null;
+  motivoAnulacion?: string | null;
+  createdAt: string;
+  areaDestino?: { id: number; nombre: string } | null;
+  personaDestino?: {
+    id: number;
+    nombre: string;
+    apellido: string;
+    dni?: string | null;
+  } | null;
+  usuario?: { id: number; nombre: string; apellido: string } | null;
+  anuladaPor?: { id: number; nombre: string; apellido: string } | null;
+  detalles: EntregaBienDetalle[];
+  _count?: { detalles: number };
 }
 
 export type Organismo = "DE" | "HCD";
