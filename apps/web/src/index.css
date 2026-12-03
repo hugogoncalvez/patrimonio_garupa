@@ -1,0 +1,4 @@
+/* SweetAlert2: z-index sobre MUI Dialog (1300) */
+.swal-sobre-modal {
+  z-index: 2000 !important;
+}

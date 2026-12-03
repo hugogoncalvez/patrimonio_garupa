@@ -89,6 +89,7 @@ export async function alertaError(error: unknown) {
     title: "No se pudo completar",
     text: mensajeError(error),
     confirmButtonColor: "#0f4c3a",
+    customClass: { container: "swal-sobre-modal" },
   });
 }
 
@@ -101,6 +102,7 @@ export async function alertaExito(titulo: string, texto?: string) {
     confirmButtonColor: "#0f4c3a",
     timer: 1600,
     showConfirmButton: false,
+    customClass: { container: "swal-sobre-modal" },
   });
 }
 
@@ -114,6 +116,7 @@ export async function confirmar(titulo: string, texto: string) {
     confirmButtonText: "Sí, continuar",
     cancelButtonText: "Cancelar",
     confirmButtonColor: "#c62828",
+    customClass: { container: "swal-sobre-modal" },
   });
   return result.isConfirmed;
 }
