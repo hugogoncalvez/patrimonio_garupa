@@ -4,9 +4,8 @@ export interface EtiquetaImprimible {
   id: number | string;
   codigo: string;
   descripcion: string;
-  marca?: string | null;
-  modelo?: string | null;
-  patente?: string | null;
+  organismo: string;
+  rubro: string;
 }
 
 export interface PresetEtiqueta {
@@ -190,20 +189,17 @@ function normalizarAscii(valor: string) {
     .trim();
 }
 
-export function construirContenidoQr(etiqueta: EtiquetaImprimible) {
-  const lineas = [
-    `Codigo: ${normalizarAscii(etiqueta.codigo)}`,
-    `Descripcion: ${normalizarAscii(etiqueta.descripcion)}`,
-    etiqueta.marca?.trim()
-      ? `Marca: ${normalizarAscii(etiqueta.marca)}`
-      : null,
-    etiqueta.modelo?.trim()
-      ? `Modelo: ${normalizarAscii(etiqueta.modelo)}`
-      : null,
-    etiqueta.patente?.trim()
-      ? `Dominio: ${normalizarAscii(etiqueta.patente)}`
-      : null,
-  ].filter((linea): linea is string => Boolean(linea));
+function recortar(valor: string, maximo: number) {
+  const limpio = normalizarAscii(valor);
+  if (limpio.length <= maximo) return limpio;
+  return `${limpio.slice(0, maximo - 3).trimEnd()}...`;
+}
 
-  return lineas.join("\n");
+export function construirContenidoQr(etiqueta: EtiquetaImprimible) {
+  return [
+    `Codigo: ${normalizarAscii(etiqueta.codigo)}`,
+    `Descripcion: ${recortar(etiqueta.descripcion, 100)}`,
+    `Organismo: ${normalizarAscii(etiqueta.organismo)}`,
+    `Rubro: ${normalizarAscii(etiqueta.rubro)}`,
+  ].join("\n");
 }

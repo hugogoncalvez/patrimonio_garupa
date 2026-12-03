@@ -27,15 +27,13 @@ type ModoImpresion = "etiqueta" | "calibracion";
 export function EtiquetaQr({
   codigo,
   descripcion,
-  marca,
-  modelo,
-  patente,
+  organismo,
+  rubro,
 }: {
   codigo: string;
   descripcion: string;
-  marca?: string | null;
-  modelo?: string | null;
-  patente?: string | null;
+  organismo: string;
+  rubro: string;
 }) {
   const queryClient = useQueryClient();
   const [configuracionAbierta, setConfiguracionAbierta] = useState(false);
@@ -61,9 +59,8 @@ export function EtiquetaQr({
     id: codigo,
     codigo,
     descripcion,
-    marca,
-    modelo,
-    patente,
+    organismo,
+    rubro,
   };
 
   const guardarConfiguracion = useMutation({

@@ -466,9 +466,8 @@ export function BienDetailPage() {
           <EtiquetaQr
             codigo={bien.codigoInventario}
             descripcion={bien.descripcion}
-            marca={bien.marca}
-            modelo={bien.modelo}
-            patente={bien.patente}
+            organismo={bien.organismo ?? "-"}
+            rubro={bien.rubro?.nombre ?? "-"}
           />
 
           {!bien.activo && (
