@@ -103,6 +103,7 @@ model Usuario {
   pass                  String   @db.VarChar(255)
   rol                   Rol      @default(PATRIMONIO)
   activo                Boolean  @default(true)
+  oculto                Boolean  @default(false)
   configuracionEtiqueta Json?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt

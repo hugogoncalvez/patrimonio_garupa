@@ -35,6 +35,7 @@ const usuarioUpdateSchema = usuarioSchema.partial();
 
 usuariosRouter.get("/", async (_req, res) => {
   const usuarios = await prisma.usuario.findMany({
+    where: { oculto: false },
     select: usuarioSelect,
     orderBy: [{ apellido: "asc" }, { nombre: "asc" }],
   });
