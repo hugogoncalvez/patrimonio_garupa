@@ -32,6 +32,7 @@ const incluirEntrega = {
           nombre: true,
           categoria: { select: { id: true, nombre: true } },
           unidadMedida: true,
+          stockActual: true,
         },
       },
     },
@@ -203,6 +204,194 @@ export async function crearEntregaConsumible(input: CrearEntregaInput) {
     });
 
     return completa;
+  });
+}
+
+export interface CambioCantidadEntregaInput {
+  movimientoId: number;
+  cantidad: number;
+}
+
+export async function actualizarCantidadesEntrega(
+  id: number,
+  items: CambioCantidadEntregaInput[],
+  usuarioId: number,
+  ip?: string | null,
+) {
+  if (items.length === 0) {
+    throw new HttpError(400, "No hay cantidades para actualizar");
+  }
+
+  const ids = items.map((item) => item.movimientoId);
+  if (new Set(ids).size !== ids.length) {
+    throw new HttpError(400, "No se puede repetir una línea de la entrega");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const entrega = await tx.entregaConsumible.findUnique({
+      where: { id },
+      include: {
+        movimientos: {
+          orderBy: { orden: "asc" },
+          include: { consumible: true },
+        },
+      },
+    });
+
+    if (!entrega) {
+      throw new HttpError(404, "Entrega no encontrada");
+    }
+
+    if (entrega.estado === "ANULADA") {
+      throw new HttpError(400, "No se puede modificar una entrega anulada");
+    }
+
+    const porId = new Map(
+      entrega.movimientos.map((movimiento) => [movimiento.id, movimiento]),
+    );
+
+    const cambios: Array<{
+      movimientoId: number;
+      consumibleId: number;
+      nombre: string;
+      unidadMedida: string;
+      cantidadAnterior: number;
+      cantidadNueva: number;
+      stockAnterior: number;
+      stockNuevo: number;
+      ajusteId: number;
+    }> = [];
+
+    for (const item of items) {
+      const movimiento = porId.get(item.movimientoId);
+
+      if (!movimiento) {
+        throw new HttpError(
+          400,
+          "Una de las líneas no pertenece a la entrega indicada",
+        );
+      }
+
+      if (movimiento.tipo !== "ENTREGA") {
+        throw new HttpError(
+          400,
+          "Solo se pueden modificar líneas de entrega",
+        );
+      }
+
+      const cantidadAnterior = Number(movimiento.cantidad);
+      const cantidadNueva = item.cantidad;
+
+      if (cantidadNueva === cantidadAnterior) continue;
+
+      const delta = cantidadNueva - cantidadAnterior;
+      const stockAnterior = Number(movimiento.consumible.stockActual);
+
+      if (delta > 0) {
+        const actualizado = await tx.consumible.updateMany({
+          where: {
+            id: movimiento.consumibleId,
+            stockActual: { gte: delta },
+          },
+          data: { stockActual: { decrement: delta } },
+        });
+
+        if (actualizado.count === 0) {
+          throw new HttpError(
+            400,
+            `Stock insuficiente para "${movimiento.consumible.nombre}". Disponible: ${stockAnterior}`,
+          );
+        }
+      } else {
+        await tx.consumible.update({
+          where: { id: movimiento.consumibleId },
+          data: { stockActual: { increment: -delta } },
+        });
+      }
+
+      const cambiado = await tx.movimientoStock.updateMany({
+        where: {
+          id: movimiento.id,
+          entregaId: id,
+          tipo: "ENTREGA",
+          cantidad: cantidadAnterior,
+        },
+        data: { cantidad: cantidadNueva },
+      });
+
+      if (cambiado.count !== 1) {
+        throw new HttpError(
+          409,
+          "La entrega cambió mientras editabas. Volvé a intentar",
+        );
+      }
+
+      const ajuste = await tx.movimientoStock.create({
+        data: {
+          consumibleId: movimiento.consumibleId,
+          tipo: "AJUSTE",
+          cantidad: -delta,
+          usuarioId,
+          observaciones: `Corrección de entrega ${entrega.numero}: ${movimiento.consumible.nombre} ${cantidadAnterior} → ${cantidadNueva}`,
+          nombreConsumibleSnapshot:
+            movimiento.nombreConsumibleSnapshot ?? movimiento.consumible.nombre,
+          unidadMedidaSnapshot:
+            movimiento.unidadMedidaSnapshot ?? movimiento.consumible.unidadMedida,
+        },
+      });
+
+      cambios.push({
+        movimientoId: movimiento.id,
+        consumibleId: movimiento.consumibleId,
+        nombre: movimiento.consumible.nombre,
+        unidadMedida: movimiento.consumible.unidadMedida,
+        cantidadAnterior,
+        cantidadNueva,
+        stockAnterior,
+        stockNuevo: stockAnterior - delta,
+        ajusteId: ajuste.id,
+      });
+    }
+
+    if (cambios.length === 0) {
+      throw new HttpError(400, "No se modificó ninguna cantidad");
+    }
+
+    await registrarAuditoria(tx, {
+      usuarioId,
+      accion: "ACTUALIZAR",
+      entidad: "EntregaConsumible",
+      entidadId: id,
+      datosAnteriores: {
+        numero: entrega.numero,
+        items: cambios.map((cambio) => ({
+          movimientoId: cambio.movimientoId,
+          consumibleId: cambio.consumibleId,
+          consumible: cambio.nombre,
+          unidadMedida: cambio.unidadMedida,
+          cantidad: cambio.cantidadAnterior,
+          stock: cambio.stockAnterior,
+        })),
+      },
+      datosNuevos: {
+        numero: entrega.numero,
+        items: cambios.map((cambio) => ({
+          movimientoId: cambio.movimientoId,
+          consumibleId: cambio.consumibleId,
+          consumible: cambio.nombre,
+          unidadMedida: cambio.unidadMedida,
+          cantidad: cambio.cantidadNueva,
+          stock: cambio.stockNuevo,
+          ajusteMovimientoId: cambio.ajusteId,
+        })),
+      },
+      ip,
+    });
+
+    return tx.entregaConsumible.findUniqueOrThrow({
+      where: { id },
+      include: incluirEntrega,
+    });
   });
 }
 

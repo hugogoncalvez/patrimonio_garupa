@@ -17,12 +17,15 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TextField,
   Typography,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DownloadIcon from "@mui/icons-material/Download";
 import PrintIcon from "@mui/icons-material/Print";
 import CancelIcon from "@mui/icons-material/Cancel";
+import EditIcon from "@mui/icons-material/Edit";
+import SaveIcon from "@mui/icons-material/Save";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { ErrorCarga } from "../components/ErrorCarga";
@@ -43,6 +46,8 @@ export function EntregaDetailPage() {
   const { usuario } = useAuth();
   const [searchParams] = useSearchParams();
   const [generandoPdf, setGenerandoPdf] = useState(false);
+  const [editando, setEditando] = useState(false);
+  const [cantidades, setCantidades] = useState<Record<number, string>>({});
 
   const esNueva = searchParams.get("nueva") === "1";
 
@@ -72,6 +77,27 @@ export function EntregaDetailPage() {
     onError: alertaError,
   });
 
+  const actualizarCantidades = useMutation({
+    mutationFn: async (
+      items: Array<{ movimientoId: number; cantidad: number }>,
+    ) =>
+      (await api.patch(`/entregas-consumibles/${id}/cantidades`, { items }))
+        .data,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["entrega", id] }),
+        queryClient.invalidateQueries({ queryKey: ["entregas"] }),
+        queryClient.invalidateQueries({ queryKey: ["consumibles"] }),
+        queryClient.invalidateQueries({ queryKey: ["consumibles-entrega"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
+      setEditando(false);
+      setCantidades({});
+      await alertaExito("Cantidades actualizadas");
+    },
+    onError: alertaError,
+  });
+
   const pedirAnulacion = async () => {
     const Swal = (await import("sweetalert2")).default;
     const { value } = await Swal.fire({
@@ -90,6 +116,78 @@ export function EntregaDetailPage() {
     });
 
     if (value) anular.mutate(value.trim());
+  };
+
+  const iniciarEdicion = () => {
+    const inicial: Record<number, string> = {};
+    for (const movimiento of entrega?.movimientos ?? []) {
+      if (movimiento.tipo === "ENTREGA") {
+        inicial[movimiento.id] = String(Number(movimiento.cantidad));
+      }
+    }
+    setCantidades(inicial);
+    setEditando(true);
+  };
+
+  const cancelarEdicion = () => {
+    setEditando(false);
+    setCantidades({});
+  };
+
+  const lineasCalculadas = (entrega?.movimientos ?? [])
+    .filter((movimiento) => movimiento.tipo === "ENTREGA")
+    .map((movimiento) => {
+      const cantidadAnterior = Number(movimiento.cantidad);
+      const valor = cantidades[movimiento.id] ?? String(cantidadAnterior);
+      const cantidad = Number(valor);
+      const stock = Number(movimiento.consumible?.stockActual ?? 0);
+      const maximo = cantidadAnterior + stock;
+      const excede =
+        !Number.isFinite(cantidad) || cantidad <= 0 || cantidad > maximo;
+
+      return {
+        movimiento,
+        cantidadAnterior,
+        cantidad,
+        stock,
+        maximo,
+        excede,
+        cambio:
+          Number.isFinite(cantidad) &&
+          cantidad > 0 &&
+          cantidad !== cantidadAnterior,
+      };
+    });
+
+  const hayCambios = lineasCalculadas.some((linea) => linea.cambio);
+  const cantidadesValidas = lineasCalculadas.every((linea) => !linea.excede);
+  const puedeGuardar =
+    editando &&
+    hayCambios &&
+    cantidadesValidas &&
+    !actualizarCantidades.isPending;
+
+  const guardarCantidades = async () => {
+    if (!puedeGuardar) return;
+
+    const items = lineasCalculadas
+      .filter((linea) => linea.cambio)
+      .map((linea) => ({
+        movimientoId: linea.movimiento.id,
+        cantidad: linea.cantidad,
+      }));
+
+    const Swal = (await import("sweetalert2")).default;
+    const { isConfirmed } = await Swal.fire({
+      title: "Modificar cantidades",
+      text: "Se ajustará el stock según las diferencias. ¿Confirmás los cambios?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Guardar cambios",
+      cancelButtonText: "Cancelar",
+    });
+
+    if (isConfirmed) actualizarCantidades.mutate(items);
   };
 
   const obtenerPdf = async (descargar: boolean) => {
@@ -289,6 +387,13 @@ export function EntregaDetailPage() {
             </Typography>
           </Box>
 
+          {editando ? (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              Ajustá las cantidades. Al guardar se devolverá o descontará stock
+              según la diferencia y el cambio quedará registrado en auditoría.
+            </Alert>
+          ) : null}
+
           <TableContainer>
             <Table size="small">
               <TableHead>
@@ -300,24 +405,76 @@ export function EntregaDetailPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {entrega.movimientos.map((movimiento, indice) => (
-                  <TableRow key={movimiento.id}>
-                    <TableCell>{indice + 1}</TableCell>
-                    <TableCell>
-                      {movimiento.nombreConsumibleSnapshot ??
-                        movimiento.consumible?.nombre ??
-                        "-"}
-                    </TableCell>
-                    <TableCell>
-                      {movimiento.unidadMedidaSnapshot ??
-                        movimiento.consumible?.unidadMedida ??
-                        "-"}
-                    </TableCell>
-                    <TableCell align="right">
-                      {formatoNumero(movimiento.cantidad)}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {entrega.movimientos.map((movimiento, indice) => {
+                  const linea = lineasCalculadas.find(
+                    (item) => item.movimiento.id === movimiento.id,
+                  );
+                  const editable = editando && Boolean(linea);
+
+                  return (
+                    <TableRow key={movimiento.id}>
+                      <TableCell>{indice + 1}</TableCell>
+                      <TableCell>
+                        {movimiento.nombreConsumibleSnapshot ??
+                          movimiento.consumible?.nombre ??
+                          "-"}
+                        {editable && linea ? (
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ display: "block" }}
+                          >
+                            Stock actual: {formatoNumero(linea.stock)}{" "}
+                            {movimiento.unidadMedidaSnapshot ??
+                              movimiento.consumible?.unidadMedida ??
+                              ""}
+                          </Typography>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>
+                        {movimiento.unidadMedidaSnapshot ??
+                          movimiento.consumible?.unidadMedida ??
+                          "-"}
+                      </TableCell>
+                      <TableCell align="right">
+                        {editable && linea ? (
+                          <TextField
+                            size="small"
+                            type="number"
+                            value={
+                              cantidades[movimiento.id] ??
+                              String(linea.cantidadAnterior)
+                            }
+                            onChange={(event) =>
+                              setCantidades((actuales) => ({
+                                ...actuales,
+                                [movimiento.id]: event.target.value,
+                              }))
+                            }
+                            error={linea.excede}
+                            helperText={
+                              linea.excede
+                                ? linea.cantidad <= 0
+                                  ? "Debe ser mayor a cero"
+                                  : "Supera el stock disponible"
+                                : undefined
+                            }
+                            slotProps={{
+                              htmlInput: {
+                                step: 1,
+                                min: "0",
+                                style: { textAlign: "right" },
+                              },
+                            }}
+                            sx={{ width: 140 }}
+                          />
+                        ) : (
+                          formatoNumero(movimiento.cantidad)
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </TableContainer>
@@ -325,21 +482,64 @@ export function EntregaDetailPage() {
           {usuario?.rol === "CONTABLE" && entrega.estado === "REGISTRADA" ? (
             <>
               <Divider sx={{ my: 2 }} />
-              <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-                <Button
-                  color="error"
-                  startIcon={
-                    anular.isPending ? (
-                      <CircularProgress size={18} color="inherit" />
-                    ) : (
-                      <CancelIcon />
-                    )
-                  }
-                  onClick={pedirAnulacion}
-                  disabled={anular.isPending}
-                >
-                  {anular.isPending ? "Anulando..." : "Anular entrega"}
-                </Button>
+              <Box
+                sx={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  alignItems: "center",
+                  gap: 1,
+                  flexWrap: "wrap",
+                }}
+              >
+                {editando ? (
+                  <>
+                    <Button
+                      onClick={cancelarEdicion}
+                      disabled={actualizarCantidades.isPending}
+                    >
+                      Cancelar
+                    </Button>
+                    <Button
+                      variant="contained"
+                      startIcon={
+                        actualizarCantidades.isPending ? (
+                          <CircularProgress size={18} color="inherit" />
+                        ) : (
+                          <SaveIcon />
+                        )
+                      }
+                      onClick={guardarCantidades}
+                      disabled={!puedeGuardar}
+                    >
+                      {actualizarCantidades.isPending
+                        ? "Guardando..."
+                        : "Guardar cambios"}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      startIcon={<EditIcon />}
+                      onClick={iniciarEdicion}
+                    >
+                      Editar cantidades
+                    </Button>
+                    <Button
+                      color="error"
+                      startIcon={
+                        anular.isPending ? (
+                          <CircularProgress size={18} color="inherit" />
+                        ) : (
+                          <CancelIcon />
+                        )
+                      }
+                      onClick={pedirAnulacion}
+                      disabled={anular.isPending}
+                    >
+                      {anular.isPending ? "Anulando..." : "Anular entrega"}
+                    </Button>
+                  </>
+                )}
               </Box>
             </>
           ) : null}

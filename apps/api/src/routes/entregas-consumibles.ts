@@ -6,6 +6,7 @@ import { registrarAuditoria } from "../lib/audit.js";
 import { idParam, textoOpcional } from "../lib/zod.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import {
+  actualizarCantidadesEntrega,
   anularEntregaConsumible,
   crearEntregaConsumible,
 } from "../lib/entregas.js";
@@ -68,6 +69,21 @@ const anularSchema = z.object({
   motivo: z.string().trim().min(5, "Indicá el motivo de anulación").max(500),
 });
 
+const cantidadesSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        movimientoId: idParam,
+        cantidad: z.coerce
+          .number()
+          .positive("La cantidad debe ser mayor a cero")
+          .max(999999999),
+      }),
+    )
+    .min(1, "Enviá al menos una línea")
+    .max(100, "Máximo 100 líneas por entrega"),
+});
+
 const incluirEntrega = {
   areaDestino: { select: { id: true, nombre: true } },
   usuario: { select: { id: true, nombre: true, apellido: true } },
@@ -81,6 +97,7 @@ const incluirEntrega = {
           nombre: true,
           categoria: { select: { id: true, nombre: true } },
           unidadMedida: true,
+          stockActual: true,
         },
       },
     },
@@ -171,6 +188,20 @@ entregasConsumiblesRouter.get("/:id/acta.pdf", async (req, res) => {
     `${descargar ? "attachment" : "inline"}; filename="${entrega.numero}.pdf"`,
   );
   res.send(Buffer.from(pdf));
+});
+
+entregasConsumiblesRouter.patch("/:id/cantidades", requireRole("CONTABLE"), async (req, res) => {
+  const id = idParam.parse(req.params.id);
+  const { items } = cantidadesSchema.parse(req.body);
+
+  const entrega = await actualizarCantidadesEntrega(
+    id,
+    items,
+    req.usuario!.id,
+    req.ip,
+  );
+
+  res.json(entrega);
 });
 
 entregasConsumiblesRouter.post("/:id/anular", requireRole("CONTABLE"), async (req, res) => {

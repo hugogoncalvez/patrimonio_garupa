@@ -232,6 +232,7 @@ export interface MovimientoStock {
     nombre: string;
     categoria?: { id: number; nombre: string } | null;
     unidadMedida: string;
+    stockActual?: string | number;
   } | null;
 }
 
