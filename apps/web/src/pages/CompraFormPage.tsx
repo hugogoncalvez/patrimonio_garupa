@@ -416,6 +416,7 @@ export function CompraFormPage() {
       confirmButtonText: "Dar de baja",
       cancelButtonText: "Cancelar",
       confirmButtonColor: "#c62828",
+      customClass: { container: "swal-sobre-modal" },
     });
 
     if (isConfirmed) darDeBajaProveedor.mutate(item);
