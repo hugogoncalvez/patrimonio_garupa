@@ -15,16 +15,24 @@ import {
   IconButton,
   MenuItem,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   TextField,
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import EditIcon from "@mui/icons-material/Edit";
+import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import SaveIcon from "@mui/icons-material/Save";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { api } from "../lib/api";
 import { ErrorCarga } from "../components/ErrorCarga";
-import { alertaError } from "../lib/errors";
+import { alertaError, alertaExito } from "../lib/errors";
 import { formatoMoneda, hoyISO } from "../lib/format";
 import type {
   Area,
@@ -171,7 +179,13 @@ export function CompraFormPage() {
   ]);
   const [detalles, setDetalles] = useState<DetalleForm[]>([nuevoDetalle()]);
 
-  const [proveedorModal, setProveedorModal] = useState<string | null>(null);
+  const [proveedorFormAbierto, setProveedorFormAbierto] = useState(false);
+  const [proveedorEditando, setProveedorEditando] = useState<Proveedor | null>(
+    null,
+  );
+  const [seleccionarProveedorAlGuardar, setSeleccionarProveedorAlGuardar] =
+    useState(false);
+  const [adminProveedoresAbierto, setAdminProveedoresAbierto] = useState(false);
   const [proveedorForm, setProveedorForm] = useState({
     nombre: "",
     cuit: "",
@@ -201,6 +215,16 @@ export function CompraFormPage() {
       return (await api.get("/proveedores", { params })).data;
     },
     staleTime: 30_000,
+  });
+
+  const {
+    data: proveedoresAdmin,
+    isLoading: cargandoProveedoresAdmin,
+    error: errorProveedoresAdmin,
+  } = useQuery<Proveedor[]>({
+    queryKey: ["proveedores", "admin"],
+    queryFn: async () => (await api.get("/proveedores")).data,
+    enabled: adminProveedoresAbierto,
   });
 
   const { data: rubros, error: errorRubros } = useQuery<Rubro[]>({
@@ -241,29 +265,55 @@ export function CompraFormPage() {
     return lista;
   }, [proveedores, proveedorTexto]);
 
-  const crearProveedor = useMutation({
-    mutationFn: async () =>
-      (
-        await api.post("/proveedores", {
-          nombre: proveedorForm.nombre.trim(),
-          cuit: proveedorForm.cuit.trim() || null,
-          telefono: proveedorForm.telefono.trim() || null,
-          email: proveedorForm.email.trim() || null,
-          direccion: proveedorForm.direccion.trim() || null,
-        })
-      ).data as Proveedor,
-    onSuccess: async (creado) => {
+  const guardarProveedor = useMutation({
+    mutationFn: async () => {
+      const payload = {
+        nombre: proveedorForm.nombre.trim(),
+        cuit: proveedorForm.cuit.trim() || null,
+        telefono: proveedorForm.telefono.trim() || null,
+        email: proveedorForm.email.trim() || null,
+        direccion: proveedorForm.direccion.trim() || null,
+      };
+
+      if (proveedorEditando) {
+        return (
+          await api.patch(`/proveedores/${proveedorEditando.id}`, payload)
+        ).data as Proveedor;
+      }
+
+      return (await api.post("/proveedores", payload)).data as Proveedor;
+    },
+    onSuccess: async (guardado) => {
       await queryClient.invalidateQueries({ queryKey: ["proveedores"] });
-      setProveedor(creado);
-      setProveedorTexto(creado.nombre);
-      setProveedorModal(null);
-      setProveedorForm({
-        nombre: "",
-        cuit: "",
-        telefono: "",
-        email: "",
-        direccion: "",
-      });
+
+      if (proveedorEditando) {
+        if (proveedor?.id === guardado.id) {
+          setProveedor(guardado);
+          setProveedorTexto(guardado.nombre);
+        }
+      } else if (seleccionarProveedorAlGuardar) {
+        setProveedor(guardado);
+        setProveedorTexto(guardado.nombre);
+      }
+
+      cerrarFormProveedor();
+    },
+    onError: alertaError,
+  });
+
+  const darDeBajaProveedor = useMutation({
+    mutationFn: async (item: Proveedor) =>
+      (await api.patch(`/proveedores/${item.id}`, { activo: false }))
+        .data as Proveedor,
+    onSuccess: async (_data, item) => {
+      await queryClient.invalidateQueries({ queryKey: ["proveedores"] });
+
+      if (proveedor?.id === item.id) {
+        setProveedor(null);
+        setProveedorTexto("");
+      }
+
+      await alertaExito("Proveedor dado de baja");
     },
     onError: alertaError,
   });
@@ -304,7 +354,22 @@ export function CompraFormPage() {
     onError: alertaError,
   });
 
+  const cerrarFormProveedor = () => {
+    setProveedorFormAbierto(false);
+    setProveedorEditando(null);
+    setSeleccionarProveedorAlGuardar(false);
+    setProveedorForm({
+      nombre: "",
+      cuit: "",
+      telefono: "",
+      email: "",
+      direccion: "",
+    });
+  };
+
   const abrirProveedor = (nombre: string) => {
+    setProveedorEditando(null);
+    setSeleccionarProveedorAlGuardar(true);
     setProveedorForm({
       nombre,
       cuit: "",
@@ -312,7 +377,48 @@ export function CompraFormPage() {
       email: "",
       direccion: "",
     });
-    setProveedorModal(nombre);
+    setProveedorFormAbierto(true);
+  };
+
+  const abrirNuevoProveedorAdmin = () => {
+    setProveedorEditando(null);
+    setSeleccionarProveedorAlGuardar(false);
+    setProveedorForm({
+      nombre: "",
+      cuit: "",
+      telefono: "",
+      email: "",
+      direccion: "",
+    });
+    setProveedorFormAbierto(true);
+  };
+
+  const abrirEditarProveedor = (item: Proveedor) => {
+    setProveedorEditando(item);
+    setSeleccionarProveedorAlGuardar(false);
+    setProveedorForm({
+      nombre: item.nombre,
+      cuit: item.cuit ?? "",
+      telefono: item.telefono ?? "",
+      email: item.email ?? "",
+      direccion: item.direccion ?? "",
+    });
+    setProveedorFormAbierto(true);
+  };
+
+  const pedirBajaProveedor = async (item: Proveedor) => {
+    const Swal = (await import("sweetalert2")).default;
+    const { isConfirmed } = await Swal.fire({
+      title: "Dar de baja proveedor",
+      text: `"${item.nombre}" dejará de aparecer en el selector. Las compras históricas se mantienen.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Dar de baja",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#c62828",
+    });
+
+    if (isConfirmed) darDeBajaProveedor.mutate(item);
   };
 
   const abrirConsumible = (nombre: string, detalleKey: string) => {
@@ -483,7 +589,7 @@ export function CompraFormPage() {
             </TextField>
             <TextField
               select
-              label="Área destino"
+              label="Área de imputación (opcional)"
               value={areaDestinoId}
               onChange={(event) => setAreaDestinoId(event.target.value)}
               helperText="Opcional. Se usa para imputar los bienes al recibir la compra."
@@ -502,46 +608,56 @@ export function CompraFormPage() {
               value={numeroOrdenPago}
               onChange={(event) => setNumeroOrdenPago(event.target.value)}
             />
-            <Autocomplete
-              options={opcionesProveedor}
-              value={proveedor}
-              inputValue={proveedorTexto}
-              onInputChange={(_event, value, reason) => {
-                if (reason === "input" || reason === "clear") {
-                  setProveedorTexto(value);
-                  setProveedor(null);
+            <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+              <Autocomplete
+                options={opcionesProveedor}
+                value={proveedor}
+                inputValue={proveedorTexto}
+                onInputChange={(_event, value, reason) => {
+                  if (reason === "input" || reason === "clear") {
+                    setProveedorTexto(value);
+                    setProveedor(null);
+                  }
+                }}
+                onChange={(_event, value) => {
+                  if (typeof value === "string") {
+                    setProveedor(null);
+                    setProveedorTexto(value);
+                    abrirProveedor(value.replace(/^Agregar "|"$/g, ""));
+                    return;
+                  }
+                  setProveedor(value);
+                  setProveedorTexto(value?.nombre ?? "");
+                }}
+                getOptionLabel={(option) =>
+                  typeof option === "string" ? option : option.nombre
                 }
-              }}
-              onChange={(_event, value) => {
-                if (typeof value === "string") {
-                  setProveedor(null);
-                  setProveedorTexto(value);
-                  abrirProveedor(value.replace(/^Agregar "|"$/g, ""));
-                  return;
+                isOptionEqualToValue={(option, value) =>
+                  typeof option === "string" ||
+                  typeof value === "string"
+                    ? false
+                    : option.id === value.id
                 }
-                setProveedor(value);
-                setProveedorTexto(value?.nombre ?? "");
-              }}
-              getOptionLabel={(option) =>
-                typeof option === "string" ? option : option.nombre
-              }
-              isOptionEqualToValue={(option, value) =>
-                typeof option === "string" ||
-                typeof value === "string"
-                  ? false
-                  : option.id === value.id
-              }
-              filterOptions={(options) => options}
-              noOptionsText="Sin proveedores. Escribí un nombre para agregarlo."
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Proveedor"
-                  placeholder="Buscar o agregar proveedor"
-                  required
-                />
-              )}
-            />
+                filterOptions={(options) => options}
+                noOptionsText="Sin proveedores. Escribí un nombre para agregarlo."
+                sx={{ flex: 1 }}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Proveedor"
+                    placeholder="Buscar o agregar proveedor"
+                    required
+                  />
+                )}
+              />
+              <IconButton
+                onClick={() => setAdminProveedoresAbierto(true)}
+                title="Administrar proveedores"
+                sx={{ mt: 1 }}
+              >
+                <ManageAccountsIcon />
+              </IconButton>
+            </Box>
             <TextField
               label="Observaciones"
               value={observaciones}
@@ -856,12 +972,16 @@ export function CompraFormPage() {
       </Stack>
 
       <Dialog
-        open={proveedorModal !== null}
-        onClose={() => setProveedorModal(null)}
+        open={proveedorFormAbierto}
+        onClose={() => {
+          if (!guardarProveedor.isPending) cerrarFormProveedor();
+        }}
         fullWidth
         maxWidth="sm"
       >
-        <DialogTitle>Agregar proveedor</DialogTitle>
+        <DialogTitle>
+          {proveedorEditando ? "Editar proveedor" : "Agregar proveedor"}
+        </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField
@@ -909,13 +1029,127 @@ export function CompraFormPage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setProveedorModal(null)}>Cancelar</Button>
+          <Button
+            onClick={cerrarFormProveedor}
+            disabled={guardarProveedor.isPending}
+          >
+            Cancelar
+          </Button>
           <Button
             variant="contained"
-            onClick={() => crearProveedor.mutate()}
-            disabled={crearProveedor.isPending || !proveedorForm.nombre.trim()}
+            onClick={() => guardarProveedor.mutate()}
+            disabled={
+              guardarProveedor.isPending || !proveedorForm.nombre.trim()
+            }
           >
-            {crearProveedor.isPending ? "Guardando..." : "Agregar proveedor"}
+            {guardarProveedor.isPending
+              ? "Guardando..."
+              : proveedorEditando
+                ? "Guardar cambios"
+                : "Agregar proveedor"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={adminProveedoresAbierto}
+        onClose={() => setAdminProveedoresAbierto(false)}
+        fullWidth
+        maxWidth="md"
+      >
+        <DialogTitle>Administrar proveedores</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 2,
+                flexWrap: "wrap",
+              }}
+            >
+              <Typography variant="body2" color="text.secondary">
+                Los proveedores dados de baja dejan de aparecer en el selector.
+              </Typography>
+              <Button startIcon={<AddIcon />} onClick={abrirNuevoProveedorAdmin}>
+                Nuevo proveedor
+              </Button>
+            </Box>
+
+            {errorProveedoresAdmin ? (
+              <ErrorCarga
+                error={errorProveedoresAdmin}
+                titulo="No se pudieron cargar los proveedores"
+              />
+            ) : null}
+
+            {cargandoProveedoresAdmin ? (
+              <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+                Cargando proveedores...
+              </Typography>
+            ) : (
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Nombre</TableCell>
+                      <TableCell>CUIT</TableCell>
+                      <TableCell>Contacto</TableCell>
+                      <TableCell align="right">Acciones</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {(proveedoresAdmin ?? []).map((item) => (
+                      <TableRow key={item.id} hover>
+                        <TableCell>{item.nombre}</TableCell>
+                        <TableCell>{item.cuit || "-"}</TableCell>
+                        <TableCell>
+                          {item.telefono || item.email || "-"}
+                        </TableCell>
+                        <TableCell align="right">
+                          <IconButton
+                            size="small"
+                            title="Editar"
+                            onClick={() => abrirEditarProveedor(item)}
+                          >
+                            <EditIcon fontSize="small" />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            title="Dar de baja"
+                            color="error"
+                            onClick={() => void pedirBajaProveedor(item)}
+                            disabled={darDeBajaProveedor.isPending}
+                          >
+                            <DeleteOutlineIcon fontSize="small" />
+                          </IconButton>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {!cargandoProveedoresAdmin &&
+                    (proveedoresAdmin ?? []).length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={4}>
+                          <Typography
+                            variant="body2"
+                            color="text.secondary"
+                            sx={{ py: 2, textAlign: "center" }}
+                          >
+                            No hay proveedores activos.
+                          </Typography>
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAdminProveedoresAbierto(false)}>
+            Cerrar
           </Button>
         </DialogActions>
       </Dialog>
